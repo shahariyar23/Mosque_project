@@ -11,6 +11,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -40,6 +41,7 @@ import { AuditLogEnvelopeDto, AuditLogListEnvelopeDto } from './dto/audit-log-re
 @ApiUnauthorizedResponse({ description: 'No valid access token was sent.' })
 @ApiForbiddenResponse({ description: 'Authenticated, but without `audit.view`.' })
 @Permissions('audit.view')
+@AllowWithoutMosque()
 @Controller('admin/audit-logs')
 export class AuditLogsController {
   constructor(private readonly audit: AuditLogService) {}

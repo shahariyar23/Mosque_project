@@ -23,6 +23,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -127,6 +128,7 @@ export class ApprovalsController {
       '`to` that falls before `from`.',
   })
   @ApiForbiddenResponse({ description: 'Authenticated, but without `workflow.review`.' })
+  @AllowWithoutMosque()
   async findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ApprovalQueryDto,
@@ -153,6 +155,7 @@ export class ApprovalsController {
   @ApiOkResponse({ description: 'The request.', type: ApprovalEnvelopeDto })
   @ApiForbiddenResponse({ description: 'Authenticated, but without `workflow.review`.' })
   @ApiNotFoundResponse({ description: 'No such approval request in this mosque.' })
+  @AllowWithoutMosque()
   async findOne(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

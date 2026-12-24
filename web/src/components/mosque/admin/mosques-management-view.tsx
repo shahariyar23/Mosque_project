@@ -2,76 +2,60 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/finance/ui/badge";
 import { Button } from "@/components/finance/ui/button";
 import { ConfirmDialog } from "@/components/finance/ui/dialogs";
-import { Field, TextField } from "@/components/finance/ui/form-field";
 import { Icon } from "@/components/finance/ui/icon";
-import { Modal } from "@/components/finance/ui/modal";
 import { Panel, PanelBody, PanelHeader } from "@/components/finance/ui/panel";
 import { InlineNotice } from "@/components/finance/ui/states";
 import { DetailDrawer, DetailField, DetailGrid, DetailSection } from "@/components/ui/detail-drawer";
 import { StatGrid } from "@/components/ui/stat-card";
+import { useToast } from "@/components/ui/toast";
+import { useDashboardSession } from "@/components/dashboard/session-provider";
+import {
+  AddMosqueAdminModal,
+  EditMosqueModal,
+  MosqueStatusBadge,
+  RegisterMosqueModal,
+} from "@/components/mosque/admin/mosque-forms";
 import {
   fetchAdminMosques,
   fetchAdminMosque,
-  createAdminMosque,
   setAdminMosqueStatus,
-  addAdminMosqueStaff,
   type AdminMosqueSummary,
   type AdminMosqueDetail,
-  type CreateMosqueInput,
   type MosqueStatus,
 } from "@/services/adminMosqueService";
-import { getActiveMosqueId, setActiveMosqueId, subscribeTenantChange } from "@/services/tenantStore";
+import { setActiveMosqueId } from "@/services/tenantStore";
 import type { StatMetric } from "@/lib/mosque/types";
+import { roleLabels } from "@/lib/permissions";
 
 export function MosquesManagementView() {
   const router = useRouter();
+  const { notify } = useToast();
+  // The server lets only a super admin change mosque, so nobody else is offered it.
+  const { isSuperAdmin, activeMosqueId } = useDashboardSession();
   const [mosques, setMosques] = useState<AdminMosqueSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Active context state
-  const [activeMosqueId, setLocalActiveMosqueId] = useState<string | null>(null);
-
   // Filter state
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "suspended">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | MosqueStatus>("all");
 
-  // Add Mosque Modal state
+  // Which form is open
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
-  const [form, setForm] = useState<CreateMosqueInput>({
-    name: "",
-    slug: "",
-    code: "",
-    city: "Dhaka",
-    country: "Bangladesh",
-    timezone: "Asia/Dhaka",
-    address: "",
-    adminFullName: "",
-    adminEmail: "",
-    adminPassword: "",
-    adminPhone: "",
-  });
+  const [editing, setEditing] = useState<AdminMosqueDetail | null>(null);
+  const [addingAdminTo, setAddingAdminTo] = useState<AdminMosqueDetail | null>(null);
 
   // Detail Drawer state
   const [selectedMosqueId, setSelectedMosqueId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<AdminMosqueDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   // Status Change Dialog state
   const [statusDialogMosque, setStatusDialogMosque] = useState<AdminMosqueSummary | null>(null);
   const [targetStatus, setTargetStatus] = useState<MosqueStatus>("active");
-  const [statusSubmitting, setStatusSubmitting] = useState(false);
-
-  // Load active context from store
-  useEffect(() => {
-    setLocalActiveMosqueId(getActiveMosqueId());
-    return subscribeTenantChange((id) => setLocalActiveMosqueId(id));
-  }, []);
 
   // Fetch all mosques
   const loadMosques = async () => {
@@ -98,13 +82,15 @@ export function MosquesManagementView() {
       return;
     }
     let isMounted = true;
+    setSelectedDetail(null);
+    setDetailError(null);
     setDetailLoading(true);
     fetchAdminMosque(selectedMosqueId)
       .then((detail) => {
         if (isMounted) setSelectedDetail(detail);
       })
       .catch((err) => {
-        console.error("Failed to load mosque detail:", err);
+        if (isMounted) setDetailError(err?.message || "Unable to load this mosque.");
       })
       .finally(() => {
         if (isMounted) setDetailLoading(false);
@@ -175,114 +161,43 @@ export function MosquesManagementView() {
     ];
   }, [mosques]);
 
-  // Form Slug auto-generator
-  const handleNameChange = (name: string) => {
-    const slug = name
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, "")
-      .replace(/[\s_-]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    setForm((prev) => ({
-      ...prev,
-      name,
-      slug: prev.slug === "" || prev.slug === form.name.toLowerCase().replace(/[\s_-]+/g, "-") ? slug : prev.slug,
-    }));
+  // A saved form answers with the whole mosque, so the open drawer needs no second request.
+  const handleSaved = (mosque: AdminMosqueDetail, message: string) => {
+    setAddModalOpen(false);
+    setEditing(null);
+    setAddingAdminTo(null);
+    if (selectedMosqueId === mosque.id) setSelectedDetail(mosque);
+    notify({ tone: "success", message, description: mosque.name });
+    void loadMosques();
   };
 
-  // Submit New Mosque
-  const handleCreateMosque = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim() || !form.slug.trim() || !form.adminEmail.trim() || !form.adminPassword.trim()) {
-      setAddError("Please fill in all required fields.");
-      return;
-    }
-    try {
-      setSubmitting(true);
-      setAddError(null);
-      await createAdminMosque(form);
-      setAddModalOpen(false);
-      setForm({
-        name: "",
-        slug: "",
-        code: "",
-        city: "Dhaka",
-        country: "Bangladesh",
-        timezone: "Asia/Dhaka",
-        address: "",
-        adminFullName: "",
-        adminEmail: "",
-        adminPassword: "",
-        adminPhone: "",
-      });
-      await loadMosques();
-    } catch (err: any) {
-      setAddError(err?.message || "Failed to create mosque. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Switch Active Tenant & Navigate into Mosque Dashboard
-  const handleSwitchTenant = (mosqueId: string | null) => {
+  const enterMosque = (mosqueId: string) => {
     setActiveMosqueId(mosqueId);
-    setLocalActiveMosqueId(mosqueId);
-    if (mosqueId) {
-      router.push(`/admin/mosques/${mosqueId}/dashboard`);
-    }
+    router.push(`/admin/mosques/${mosqueId}/dashboard`);
   };
 
-  // Toggle Mosque Status
   const handleConfirmStatusChange = async () => {
     if (!statusDialogMosque) return;
+    const { id, name } = statusDialogMosque;
     try {
-      setStatusSubmitting(true);
-      await setAdminMosqueStatus(statusDialogMosque.id, targetStatus);
-      setStatusDialogMosque(null);
+      await setAdminMosqueStatus(id, targetStatus);
+      if (targetStatus !== "active" && activeMosqueId === id) setActiveMosqueId(null);
+      notify({
+        tone: "success",
+        message: targetStatus === "active" ? "Mosque reactivated." : "Mosque suspended.",
+        description: name,
+      });
       await loadMosques();
-      if (selectedMosqueId === statusDialogMosque.id) {
-        const detail = await fetchAdminMosque(statusDialogMosque.id);
-        setSelectedDetail(detail);
-      }
+      if (selectedMosqueId === id) setSelectedDetail(await fetchAdminMosque(id));
     } catch (err: any) {
-      alert(err?.message || "Failed to change mosque status.");
-    } finally {
-      setStatusSubmitting(false);
+      notify({ tone: "danger", message: "Could not change the status.", description: err?.message });
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / Active Tenant Switcher Notification */}
-      {activeMosqueId && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#0d4d3b]/20 bg-[#0d4d3b]/5 px-4 py-3 text-sm text-[#0d4d3b]">
-          <div className="flex items-center gap-2">
-            <Icon name="sparkle" size={16} />
-            <span>
-              <strong>Active Tenant Context:</strong> Scoped to{" "}
-              <strong>{mosques.find((m) => m.id === activeMosqueId)?.name || activeMosqueId}</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleSwitchTenant(null)}
-            className="rounded bg-[#0d4d3b] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#093529]"
-          >
-            Reset to Platform Overview
-          </button>
-        </div>
-      )}
-
       {/* Header Section */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#17211d] sm:text-3xl">
-            Platform Mosques
-          </h1>
-          <p className="mt-1 text-sm text-[#5c655f]">
-            Central governance across all tenant mosques, administrator credentials, and portal statuses.
-          </p>
-        </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-end">
         <div className="flex items-center gap-2.5">
           <Button
             variant="secondary"
@@ -295,10 +210,7 @@ export function MosquesManagementView() {
           </Button>
           <Button
             variant="primary"
-            onClick={() => {
-              setAddError(null);
-              setAddModalOpen(true);
-            }}
+            onClick={() => setAddModalOpen(true)}
             className="flex items-center gap-1.5"
           >
             <Icon name="plus" size={15} />
@@ -330,7 +242,7 @@ export function MosquesManagementView() {
                 </span>
               </div>
               <div className="flex rounded-md border border-[#cfd4cd] bg-[#f6f5ee] p-0.5 text-xs font-medium text-[#5c655f]">
-                {(["all", "active", "suspended"] as const).map((tab) => (
+                {(["all", "active", "suspended", "inactive"] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -419,30 +331,28 @@ export function MosquesManagementView() {
                         <td className="px-4 py-4 text-center text-xs font-semibold tabular-nums text-[#17211d]">
                           {m.stats?.usersCount ?? m.userCount ?? 0}
                           <span className="ml-1 text-[11px] font-normal text-[#8b938d]">
-                            ({m.stats?.adminsCount ?? m.adminCount ?? 0} staff)
+                            ({m.stats?.adminsCount ?? m.adminCount ?? 0} admins)
                           </span>
                         </td>
                         <td className="px-4 py-4 text-center text-xs font-semibold tabular-nums text-[#17211d]">
                           {m.stats?.eventsCount ?? m.eventCount ?? 0}
                         </td>
                         <td className="px-4 py-4">
-                          {m.status === "active" ? (
-                            <Badge tone="success">Active</Badge>
-                          ) : (
-                            <Badge tone="danger">Suspended</Badge>
-                          )}
+                          <MosqueStatusBadge status={m.status} />
                         </td>
                         <td className="px-5 py-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            {isSuperAdmin && m.status === "active" ? (
                             <button
                               type="button"
-                              onClick={() => handleSwitchTenant(m.id)}
+                              onClick={() => enterMosque(m.id)}
                               title="Enter this mosque's dashboard"
                               className="inline-flex items-center gap-1 rounded-md border border-[#0d4d3b] bg-[#0d4d3b] px-2.5 py-1 text-xs font-semibold text-white shadow-2xs hover:bg-[#083528]"
                             >
                               <span>Enter Dashboard</span>
                               <Icon name="arrow-right" size={12} />
                             </button>
+                            ) : null}
 
                             <button
                               type="button"
@@ -490,131 +400,6 @@ export function MosquesManagementView() {
         </PanelBody>
       </Panel>
 
-      {/* Add Mosque Modal */}
-      <Modal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        title="Register New Mosque"
-        description="Provision a completely isolated mosque instance and assign its initial primary administrator."
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAddModalOpen(false)} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={handleCreateMosque} disabled={submitting}>
-              {submitting ? "Creating..." : "Create Mosque & Admin"}
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={handleCreateMosque} className="space-y-6">
-          {addError && <InlineNotice tone="danger">{addError}</InlineNotice>}
-
-          {/* Section 1: Mosque Identity */}
-          <div>
-            <h3 className="text-sm font-bold text-[#0d4d3b] uppercase tracking-wider">
-              1. Mosque Profile & Tenancy
-            </h3>
-            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField
-                label="Mosque Official Name"
-                required
-                value={form.name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="e.g. Dhanmondi Central Masjid"
-              />
-              <TextField
-                label="Mosque Code"
-                hint="Unique identifier (e.g. MOS-003)"
-                value={form.code || ""}
-                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                placeholder="MOS-003"
-              />
-              <TextField
-                label="URL Slug"
-                required
-                hint="Public web identifier (e.g. dhanmondi-central)"
-                value={form.slug}
-                onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })}
-                placeholder="dhanmondi-central"
-              />
-              <TextField
-                label="Timezone"
-                required
-                value={form.timezone || "Asia/Dhaka"}
-                onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-                placeholder="Asia/Dhaka"
-              />
-              <TextField
-                label="City"
-                value={form.city || ""}
-                onChange={(e) => setForm({ ...form, city: e.target.value })}
-                placeholder="Dhaka"
-              />
-              <TextField
-                label="Country"
-                value={form.country || ""}
-                onChange={(e) => setForm({ ...form, country: e.target.value })}
-                placeholder="Bangladesh"
-              />
-              <div className="sm:col-span-2">
-                <TextField
-                  label="Physical Address"
-                  value={form.address || ""}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  placeholder="Road 27, Dhanmondi R/A"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-[#e7e6dc]" />
-
-          {/* Section 2: Initial Admin Credentials */}
-          <div>
-            <h3 className="text-sm font-bold text-[#0d4d3b] uppercase tracking-wider">
-              2. Primary Mosque Administrator
-            </h3>
-            <p className="mt-1 text-xs text-[#69726d]">
-              This account will be granted mosque_admin privileges scoped strictly to this mosque.
-            </p>
-            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField
-                label="Administrator Full Name"
-                required
-                value={form.adminFullName}
-                onChange={(e) => setForm({ ...form, adminFullName: e.target.value })}
-                placeholder="e.g. Mawlana Tariq Ahmed"
-              />
-              <TextField
-                label="Admin Phone Number"
-                value={form.adminPhone || ""}
-                onChange={(e) => setForm({ ...form, adminPhone: e.target.value })}
-                placeholder="+8801700000000"
-              />
-              <TextField
-                label="Administrator Login Email"
-                required
-                type="email"
-                value={form.adminEmail}
-                onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
-                placeholder="admin@dhanmondi.example"
-              />
-              <TextField
-                label="Initial Password"
-                required
-                type="password"
-                hint="Minimum 8 characters"
-                value={form.adminPassword}
-                onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
-                placeholder="••••••••••••"
-              />
-            </div>
-          </div>
-        </form>
-      </Modal>
-
       {/* Mosque Detail Drawer */}
       <DetailDrawer
         open={Boolean(selectedMosqueId)}
@@ -622,13 +407,7 @@ export function MosquesManagementView() {
         title={selectedDetail?.name || "Mosque Profile"}
         subtitle={selectedDetail?.code ? `Code: ${selectedDetail.code}` : undefined}
         badge={
-          selectedDetail ? (
-            selectedDetail.status === "active" ? (
-              <Badge tone="success">Active</Badge>
-            ) : (
-              <Badge tone="danger">Suspended</Badge>
-            )
-          ) : null
+          selectedDetail ? <MosqueStatusBadge status={selectedDetail.status} /> : null
         }
         footer={
           selectedDetail ? (
@@ -642,20 +421,25 @@ export function MosquesManagementView() {
               >
                 {selectedDetail.status === "active" ? "Suspend Mosque" : "Activate Mosque"}
               </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  handleSwitchTenant(selectedDetail.id);
-                  setSelectedMosqueId(null);
-                }}
-              >
-                Open Mosque Dashboard
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" icon="pencil" onClick={() => setEditing(selectedDetail)}>
+                  Edit
+                </Button>
+                {isSuperAdmin && selectedDetail.status === "active" ? (
+                  <Button variant="primary" onClick={() => enterMosque(selectedDetail.id)}>
+                    Enter Dashboard
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : null
         }
       >
-        {detailLoading || !selectedDetail ? (
+        {detailError ? (
+          <InlineNotice tone="danger" icon="alert">
+            {detailError}
+          </InlineNotice>
+        ) : detailLoading || !selectedDetail ? (
           <div className="flex justify-center py-12 text-sm text-[#69726d]">
             <Icon name="rotate" size={20} className="animate-spin text-[#0d4d3b]" />
             <span className="ml-2">Loading mosque details...</span>
@@ -668,7 +452,11 @@ export function MosquesManagementView() {
                 <DetailField label="Timezone" value={selectedDetail.timezone} />
                 <DetailField label="City" value={selectedDetail.city || "—"} />
                 <DetailField label="Country" value={selectedDetail.country || "—"} />
-                <DetailField label="Capacity" value={selectedDetail.capacity?.toString() || "—"} />
+                <DetailField label="District" value={selectedDetail.district || "—"} />
+                <DetailField label="Address" value={selectedDetail.addressLine || "—"} />
+                <DetailField label="Email" value={selectedDetail.email || "—"} />
+                <DetailField label="Phone" value={selectedDetail.phone || "—"} />
+                <DetailField label="Domain" value={selectedDetail.domain || "—"} />
                 <DetailField
                   label="Registered On"
                   value={new Date(selectedDetail.createdAt).toLocaleDateString()}
@@ -688,7 +476,16 @@ export function MosquesManagementView() {
               </DetailGrid>
             </DetailSection>
 
-            <DetailSection title="Governing Administrators">
+            <DetailSection title="Administrators">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="user-plus"
+                className="mb-3"
+                onClick={() => setAddingAdminTo(selectedDetail)}
+              >
+                Add administrator
+              </Button>
               {selectedDetail.administrators?.length === 0 ? (
                 <p className="text-xs text-[#8b938d]">No administrators assigned yet.</p>
               ) : (
@@ -704,7 +501,7 @@ export function MosquesManagementView() {
                       </div>
                       <div className="text-right">
                         <span className="rounded bg-[#eaf2ed] px-2 py-0.5 text-[11px] font-medium text-[#0b4634]">
-                          {admin.role}
+                          {roleLabels[admin.role as keyof typeof roleLabels] ?? admin.role}
                         </span>
                       </div>
                     </div>
@@ -715,6 +512,27 @@ export function MosquesManagementView() {
           </div>
         )}
       </DetailDrawer>
+
+      {addModalOpen ? (
+        <RegisterMosqueModal
+          onClose={() => setAddModalOpen(false)}
+          onSaved={(mosque) => handleSaved(mosque, "Mosque registered.")}
+        />
+      ) : null}
+      {editing ? (
+        <EditMosqueModal
+          mosque={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(mosque) => handleSaved(mosque, "Changes saved.")}
+        />
+      ) : null}
+      {addingAdminTo ? (
+        <AddMosqueAdminModal
+          mosque={addingAdminTo}
+          onClose={() => setAddingAdminTo(null)}
+          onSaved={(mosque) => handleSaved(mosque, "Administrator added.")}
+        />
+      ) : null}
 
       {/* Confirmation Dialog for Status Changes */}
       {statusDialogMosque && (

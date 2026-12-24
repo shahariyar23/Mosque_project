@@ -2,7 +2,9 @@ import { Test } from '@nestjs/testing';
 import { Role } from '@prisma/client';
 import { AuditLogService } from '../audit/audit-log.service';
 import { PrismaService } from '../prisma/prisma.service';
+import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { AdminMosquesService } from './admin-mosques.service';
+import type { UpdateMosqueAdminDto } from './dto/update-mosque.dto';
 
 describe('AdminMosquesService', () => {
   let service: AdminMosquesService;
@@ -90,6 +92,37 @@ describe('AdminMosquesService', () => {
       { label: 'Active', value: 2 },
       { label: 'Suspended', value: 0 },
     ]);
+  });
+
+  it('leaves deleted accounts out of every per-mosque count', async () => {
+    await service.getPlatformOverview();
+    await service.listMosques();
+
+    for (const [args] of prisma.mosque.findMany.mock.calls) {
+      expect(args.include._count.select.users).toEqual({ where: { deletedAt: null } });
+    }
+  });
+
+  it('clears the domain when it is sent as null', async () => {
+    const mosque = { id: 'm1', name: 'Noor', code: 'MOS-001', slug: 'noor', domain: 'a.example.com' };
+    prisma.mosque.findUnique.mockResolvedValue({
+      ...mosque,
+      _count: { users: 0, events: 0, announcements: 0, bookings: 0 },
+      users: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    prisma.mosque.update = jest.fn().mockResolvedValue({ ...mosque, domain: null });
+
+    await service.updateMosque(
+      'm1',
+      { domain: null } as unknown as UpdateMosqueAdminDto,
+      { id: 'u', email: 'super@noor.example', role: 'super_admin' } as unknown as AuthenticatedUser,
+    );
+
+    expect(prisma.mosque.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ domain: null }) }),
+    );
   });
 
   it('lists mosques with populated stats envelope', async () => {

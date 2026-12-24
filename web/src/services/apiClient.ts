@@ -2,7 +2,7 @@
 
 import { refreshSession } from "@/services/authService";
 import { ServiceError, type FieldErrors } from "@/services/query";
-import { getActiveMosqueId } from "@/services/tenantStore";
+import { getActiveMosqueId, setActiveMosqueId } from "@/services/tenantStore";
 import { getAccessToken, notifyUnauthenticated, setAccessToken } from "@/services/tokenStore";
 
 /**
@@ -171,6 +171,18 @@ type RequestInput = {
   body?: unknown;
 };
 
+/**
+ * The mosque a request is for, or `null` when the path is not about one.
+ *
+ * Platform and auth routes never carry it: the server refuses any request naming a closed mosque, and
+ * these are the routes used to reopen it, or to sign in again.
+ */
+function mosqueFor(path: string): string | null {
+  const pathname = path.split("?")[0];
+  if (pathname.startsWith("/admin/mosques") || pathname.startsWith("/auth/")) return null;
+  return getActiveMosqueId();
+}
+
 /** Whether a path is part of the auth flow, which must never be retried through the auth flow. */
 function isAuthPath(path: string): boolean {
   return path === "/auth/refresh" || path === "/auth/login" || path === "/auth/register";
@@ -183,7 +195,7 @@ function isAuthPath(path: string): boolean {
  * parse failure would turn a working DELETE into an error, so it returns `undefined` and the typed
  * helpers above decide whether that is acceptable for their call.
  */
-async function send(input: RequestInput): Promise<unknown> {
+async function send(input: RequestInput, mosqueId: string | null): Promise<unknown> {
   const token = getAccessToken();
   const headers: Record<string, string> = {};
 
@@ -193,8 +205,7 @@ async function send(input: RequestInput): Promise<unknown> {
   if (input.body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const activeMosqueId = getActiveMosqueId();
-  if (activeMosqueId) headers["x-mosque-id"] = activeMosqueId;
+  if (mosqueId) headers["x-mosque-id"] = mosqueId;
 
   let response: Response;
   try {
@@ -225,7 +236,14 @@ async function send(input: RequestInput): Promise<unknown> {
     );
   }
 
-  if (!response.ok) throw await toServiceError(response);
+  if (!response.ok) {
+    const error = await toServiceError(response);
+    // The mosque was suspended or removed while selected. Leave it, unless another is selected by now.
+    if (error.code === "MOSQUE_UNAVAILABLE" && mosqueId && getActiveMosqueId() === mosqueId) {
+      setActiveMosqueId(null);
+    }
+    throw error;
+  }
 
   if (response.status === 204) return undefined;
 
@@ -252,8 +270,10 @@ async function send(input: RequestInput): Promise<unknown> {
  * `/auth/refresh` answering 401 *is* the failure, and looping it would recurse.
  */
 async function sendWithRecovery(input: RequestInput): Promise<unknown> {
+  // Read once, so a retry cannot land in a mosque selected while the session was being refreshed.
+  const mosqueId = mosqueFor(input.path);
   try {
-    return await send(input);
+    return await send(input, mosqueId);
   } catch (cause) {
     const unauthenticated = cause instanceof ServiceError && cause.status === 401;
     if (!unauthenticated || isAuthPath(input.path)) throw cause;
@@ -270,7 +290,7 @@ async function sendWithRecovery(input: RequestInput): Promise<unknown> {
     }
 
     try {
-      return await send(input);
+      return await send(input, mosqueId);
     } catch (retryCause) {
       if (retryCause instanceof ServiceError && retryCause.status === 401) {
         setAccessToken(null);

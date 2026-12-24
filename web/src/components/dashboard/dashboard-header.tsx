@@ -11,11 +11,8 @@ import { useMosqueBranding } from "@/components/mosque-branding-provider";
 type Props = { navOpen: boolean; onOpenNav: () => void };
 
 export function DashboardHeader({ navOpen, onOpenNav }: Props) {
-  const { user } = useDashboardSession();
+  const { user, isSuperAdmin } = useDashboardSession();
   const { branding } = useMosqueBranding();
-  const isSuperAdmin =
-    user?.role === "super_admin" ||
-    (user?.permissions && user.permissions.includes("platform.manage"));
 
   return (
     <header className="sticky top-0 z-20 border-b border-[#e2e1d6] bg-[#f8f6ef]/95 backdrop-blur">

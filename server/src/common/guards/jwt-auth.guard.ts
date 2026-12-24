@@ -1,4 +1,4 @@
-import { Injectable, type ExecutionContext } from '@nestjs/common';
+import { ForbiddenException, Injectable, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import type { Observable } from 'rxjs';
@@ -47,8 +47,13 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
    * are all "sign in again", and distinguishing them in the response would tell someone probing the
    * API which of the three they achieved. A client does not need to be told: it calls
    * `POST /auth/refresh` on any 401, and finds out from *that* answer whether the session is still alive.
+   *
+   * A `ForbiddenException` is the exception to that: `JwtStrategy` raises it only after the person has
+   * been identified, when the mosque they selected is unavailable. Signing in again would not help, and
+   * a 401 would sign a super admin out for having suspended the mosque they were looking at.
    */
   handleRequest<TUser = AuthenticatedUser>(error: unknown, user: TUser | false): TUser {
+    if (error instanceof ForbiddenException) throw error;
     if (error || !user) throw unauthenticated();
 
     return user;

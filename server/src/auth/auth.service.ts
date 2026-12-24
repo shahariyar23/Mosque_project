@@ -31,6 +31,7 @@ import type { ResetPasswordDto } from './dto/reset-password.dto';
 import type { AccessTokenPayload } from './types/access-token-payload';
 import {
   CREDENTIAL_SELECT,
+  isShutOutByMosque,
   type CredentialRow,
   type IssuedRefreshToken,
   type RefreshTokenPayload,
@@ -157,6 +158,11 @@ export class AuthService {
 
     if (!credentials.isActive) {
       await this.recordLoginFailure(credentials, origin, 'Account is not active.');
+      throw invalidCredentials();
+    }
+
+    if (isShutOutByMosque(credentials)) {
+      await this.recordLoginFailure(credentials, origin, 'Mosque is not active.');
       throw invalidCredentials();
     }
 

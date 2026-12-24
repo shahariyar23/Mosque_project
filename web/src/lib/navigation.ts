@@ -403,6 +403,56 @@ export const NAVIGATION: NavGroup[] = [
   },
 ];
 
+/** The menu inside one mosque, for a super admin. The way back to the platform is the banner. */
+export const MOSQUE_NAVIGATION: NavGroup[] = NAVIGATION.filter((group) => group.heading !== "Platform");
+
+/** The menu of a super admin outside any mosque: only screens that span mosques. */
+export const PLATFORM_NAVIGATION: NavGroup[] = [
+  {
+    heading: "Platform",
+    headingBn: "প্ল্যাটফর্ম",
+    items: [
+      {
+        label: "Overview",
+        labelBn: "সারসংক্ষেপ",
+        href: "/dashboard",
+        icon: "grid",
+        permission: "dashboard.view",
+      },
+      {
+        label: "All Mosques",
+        labelBn: "সকল মসজিদ",
+        href: "/dashboard/admin/mosques",
+        icon: "mosque",
+        permission: "platform.manage",
+      },
+      {
+        label: "All Users",
+        labelBn: "সকল ব্যবহারকারী",
+        href: "/dashboard/users",
+        icon: "users",
+        permission: "user.view",
+      },
+      {
+        label: "Audit Log",
+        labelBn: "অডিট লগ",
+        href: "/dashboard/audit",
+        icon: "lock",
+        permission: "audit.view",
+      },
+    ],
+  },
+];
+
+/** Whether a page works with no mosque selected: the platform menu, and the viewer's own profile. */
+export function isPlatformPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  return (
+    path === "/dashboard/profile" ||
+    PLATFORM_NAVIGATION.some((group) => group.items.some((item) => item.href === path))
+  );
+}
+
 /** A nav item after filtering, with its label already resolved for the viewer's scope. */
 export type ResolvedNavItem = {
   label: string;
@@ -424,10 +474,10 @@ export type ResolvedNavGroup = {
  * `ownPermission`), then drop any group left with no items. This is what makes a per-role menu
  * unnecessary — every role's sidebar falls out of the same array.
  */
-export function filterNavigation(granted: Permission[]): ResolvedNavGroup[] {
+export function filterNavigation(granted: Permission[], menu: NavGroup[] = NAVIGATION): ResolvedNavGroup[] {
   const groups: ResolvedNavGroup[] = [];
 
-  for (const group of NAVIGATION) {
+  for (const group of menu) {
     const items: ResolvedNavItem[] = [];
 
     for (const item of group.items) {

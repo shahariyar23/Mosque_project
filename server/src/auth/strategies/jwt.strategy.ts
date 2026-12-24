@@ -61,7 +61,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
 
       if (!target || target.status !== 'active' || !target.isActive) {
-        throw new ForbiddenException('The selected mosque is unavailable.');
+        throw new ForbiddenException({
+          code: 'MOSQUE_UNAVAILABLE',
+          message: 'The selected mosque is unavailable.',
+        });
       }
 
       return {

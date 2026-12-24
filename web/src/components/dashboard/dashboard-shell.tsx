@@ -1,20 +1,21 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
-import { ToastProvider } from "@/components/ui/toast";
+import { ChooseMosquePanel } from "@/components/dashboard/choose-mosque-panel";
+import { useDashboardSession } from "@/components/dashboard/session-provider";
+import { SuperAdminMosqueBanner } from "@/components/dashboard/super-admin-banner";
+import { isPlatformPath } from "@/lib/navigation";
 
 /**
  * Sidebar + header frame shared by every dashboard route. Only the frame is a Client Component;
  * the pages inside stay Server Components so the whole dashboard is not one big client bundle.
- *
- * `ToastProvider` wraps the frame rather than each page: an action on one screen can navigate and its
- * acknowledgement should survive the transition, which it cannot if the provider unmounts with the page.
  */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { isPlatformView, activeMosqueId } = useDashboardSession();
   const [navOpen, setNavOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
 
@@ -24,6 +25,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     setLastPath(pathname);
     if (navOpen) setNavOpen(false);
   }
+
+  // `/admin/mosques/<id>/dashboard` selects its own mosque, so it is never blocked here.
+  const selectsMosque = pathname.startsWith("/admin/");
+  const needsMosque = isPlatformView && !selectsMosque && !isPlatformPath(pathname);
 
   return (
     <div className="min-h-dvh bg-[#f8f6ef] lg:flex">
@@ -39,11 +44,17 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <DashboardHeader navOpen={navOpen} onOpenNav={() => setNavOpen(true)} />
         <main id="dashboard-main" className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-7">
-          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1400px]">
+            <SuperAdminMosqueBanner />
+            {/* Keyed, so no screen carries one mosque's rows or half-filled form into another. */}
+            <Fragment key={selectsMosque ? "entry" : (activeMosqueId ?? "platform")}>
+              {needsMosque ? <ChooseMosquePanel /> : children}
+            </Fragment>
+          </div>
         </main>
         <footer className="border-t border-[#e2e1d6] px-4 py-4 sm:px-6">
           <p className="text-[11.5px] text-[#8b938d]">
-            Noor Mosque Management · Preview build. Figures and records shown are sample data.
+            Noor Mosque Management
           </p>
         </footer>
       </div>

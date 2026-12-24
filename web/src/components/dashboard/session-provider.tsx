@@ -9,6 +9,8 @@ import {
   type SessionUser,
 } from "@/lib/permissions";
 import type { Session } from "@/lib/session";
+import { useMosqueBranding } from "@/components/mosque-branding-provider";
+import { useActiveMosqueId } from "@/services/tenantStore";
 
 /**
  * Carries the already-resolved session down to the interactive parts of the shell.
@@ -30,6 +32,12 @@ type SessionValue = {
   canAll: (permissions: Permission[]) => boolean;
   /** Resolves a page to "all" / "own" / "none" — see `scopeFor` in the registry. */
   scope: (all: Permission, own: Permission) => DataScope;
+  /** A platform super admin. By role alone, because the server only lets that role change mosque. */
+  isSuperAdmin: boolean;
+  /** The mosque a super admin is inside. Always `null` for everyone else. */
+  activeMosqueId: string | null;
+  /** A super admin outside any mosque. */
+  isPlatformView: boolean;
 };
 
 /**
@@ -44,6 +52,9 @@ const SessionContext = createContext<SessionValue>({
   canAny: () => false,
   canAll: () => false,
   scope: () => "none",
+  isSuperAdmin: false,
+  activeMosqueId: null,
+  isPlatformView: false,
 });
 
 export function DashboardSessionProvider({
@@ -53,7 +64,20 @@ export function DashboardSessionProvider({
   session: Session;
   children: ReactNode;
 }) {
-  const { user, permissions } = session;
+  const { user: account, permissions } = session;
+  const selectedMosqueId = useActiveMosqueId();
+  const { branding } = useMosqueBranding();
+
+  const isSuperAdmin = account.role === "super_admin";
+  const activeMosqueId = isSuperAdmin ? selectedMosqueId : null;
+
+  // The account's own mosque is the wrong one for a super admin: screens read `user.mosqueId` to say
+  // where a new record belongs, and `user.mosqueName` to say whose records are on screen.
+  const user = useMemo<SessionUser>(() => {
+    if (!isSuperAdmin) return account;
+    if (!activeMosqueId) return { ...account, mosqueId: "", mosqueName: "All mosques" };
+    return { ...account, mosqueId: activeMosqueId, mosqueName: branding.name };
+  }, [account, isSuperAdmin, activeMosqueId, branding.name]);
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -64,8 +88,11 @@ export function DashboardSessionProvider({
       canAny: (list) => list.some((permission) => permissions.includes(permission)),
       canAll: (list) => list.every((permission) => permissions.includes(permission)),
       scope: (all, own) => scopeFor(permissions, all, own),
+      isSuperAdmin,
+      activeMosqueId,
+      isPlatformView: isSuperAdmin && !activeMosqueId,
     }),
-    [user, permissions],
+    [user, permissions, isSuperAdmin, activeMosqueId],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

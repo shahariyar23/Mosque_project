@@ -1,7 +1,7 @@
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { unauthenticated } from '../../common/guards/authorization';
 import type { PrismaService } from '../../prisma/prisma.service';
-import { SUBJECT_SELECT } from '../types/auth.types';
+import { isShutOutByMosque, SUBJECT_SELECT } from '../types/auth.types';
 
 /**
  * Turns a user id from a verified token into the person the request acts as.
@@ -29,7 +29,15 @@ export async function resolveSubject(
     select: SUBJECT_SELECT,
   });
 
-  if (!user || !user.isActive) throw unauthenticated();
+  if (!user || !user.isActive || isShutOutByMosque(user)) throw unauthenticated();
 
-  return user;
+  return {
+    id: user.id,
+    mosqueId: user.mosqueId,
+    email: user.email,
+    role: user.role,
+    permissions: user.permissions,
+    deniedPermissions: user.deniedPermissions,
+    isActive: user.isActive,
+  };
 }

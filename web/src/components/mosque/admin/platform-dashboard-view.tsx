@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/finance/ui/badge";
 import { Button, ButtonLink } from "@/components/finance/ui/button";
 import { Icon } from "@/components/finance/ui/icon";
 import { Panel, PanelBody, PanelHeader } from "@/components/finance/ui/panel";
@@ -18,6 +17,7 @@ import {
   type MosqueComparisonRow,
   type PlatformOverviewData,
 } from "@/services/adminMosqueService";
+import { MosqueStatusBadge } from "@/components/mosque/admin/mosque-forms";
 import { setActiveMosqueId } from "@/services/tenantStore";
 
 export function PlatformDashboardView() {
@@ -70,7 +70,7 @@ export function PlatformDashboardView() {
         id: "total-mosques",
         label: "Platform Mosques",
         value: formatCount(m.totalMosques),
-        hint: `${m.activeMosques} active · ${m.suspendedMosques} suspended`,
+        hint: `${m.activeMosques} active · ${m.suspendedMosques} suspended · ${m.totalMosques - m.activeMosques - m.suspendedMosques} inactive`,
         tone: "neutral",
         icon: "mosque",
       },
@@ -179,8 +179,8 @@ export function PlatformDashboardView() {
           {/* User Distribution Donut */}
           <Panel>
             <PanelHeader
-              title="Community Membership by Mosque"
-              description="Proportion of registered congregants and members across institutions"
+              title="Accounts by Mosque"
+              description="Members and staff accounts at each mosque"
             />
             <PanelBody>
               {data.charts.membersByMosque.length > 0 && data.metrics.totalUsers > 0 ? (
@@ -333,16 +333,12 @@ export function PlatformDashboardView() {
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
-                      {m.status === "active" ? (
-                        <Badge tone="success">Active</Badge>
-                      ) : (
-                        <Badge tone="danger">Suspended</Badge>
-                      )}
+                      <MosqueStatusBadge status={m.status} />
                     </td>
                     <td className="px-4 py-3.5 text-center text-xs font-semibold tabular-nums text-[#17211d]">
                       {m.stats.usersCount}
                       <span className="ml-1 text-[11px] font-normal text-[#8b938d]">
-                        ({m.stats.adminsCount} staff)
+                        ({m.stats.adminsCount} admins)
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-center text-xs font-semibold tabular-nums text-[#17211d]">
@@ -361,6 +357,7 @@ export function PlatformDashboardView() {
                       {m.lastActivity ? formatLongDate(m.lastActivity.split("T")[0]) : "Recent"}
                     </td>
                     <td className="px-5 py-3.5 text-right">
+                      {m.status === "active" ? (
                       <button
                         type="button"
                         onClick={() => handleEnterMosque(m.id)}
@@ -369,6 +366,7 @@ export function PlatformDashboardView() {
                         <span>Enter Dashboard</span>
                         <Icon name="arrow-right" size={13} />
                       </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}

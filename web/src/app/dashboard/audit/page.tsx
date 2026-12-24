@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/dashboard/page-header";
+import { ScopedPageHeader } from "@/components/dashboard/scoped-page-header";
 import { AuditView } from "@/components/mosque/audit/audit-view";
 import { RequirePermission } from "@/components/finance/ui/permission-gate";
 
@@ -11,7 +11,12 @@ export const metadata: Metadata = {
 export default function AuditPage() {
   return (
     <div className="space-y-5">
-      <PageHeader
+      <ScopedPageHeader
+        platform={{
+          title: "Audit Log",
+          subtitle: "A read-only record of what was done at every mosque on the platform.",
+          crumbs: [{ label: "Platform", href: "/dashboard" }, { label: "Audit Log" }],
+        }}
         title="Audit Log"
         subtitle="A read-only trail of everything done in the back office — each entry shows the person, the action, the area it touched and when it happened."
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Audit Log" }]}

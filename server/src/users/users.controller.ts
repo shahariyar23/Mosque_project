@@ -31,6 +31,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AnyPermission, Permissions } from '../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -88,6 +89,7 @@ import { UsersService } from './users.service';
 @ApiTags('Users')
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'No valid access token was sent.' })
+@AllowWithoutMosque()
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}

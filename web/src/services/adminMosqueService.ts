@@ -83,56 +83,52 @@ export interface MosqueAdminUser {
   phone: string | null;
   role: string;
   isActive: boolean;
-  createdAt: string;
 }
 
 export interface AdminMosqueDetail extends AdminMosqueSummary {
+  domain: string | null;
   email: string | null;
   phone: string | null;
   website: string | null;
-  address: string | null;
+  addressLine: string | null;
+  district: string | null;
   postalCode: string | null;
-  state: string | null;
-  capacity: number | null;
-  latitude: number | null;
-  longitude: number | null;
   administrators: MosqueAdminUser[];
 }
 
+/** Exactly the fields `CreateMosqueDto` declares. The API refuses the whole request for any other. */
 export interface CreateMosqueInput {
   name: string;
   slug: string;
   code?: string;
+  domain?: string;
   email?: string;
   phone?: string;
-  website?: string;
-  address?: string;
+  addressLine?: string;
   city?: string;
-  state?: string;
-  postalCode?: string;
+  district?: string;
   country?: string;
   timezone?: string;
-  capacity?: number;
   adminFullName: string;
   adminEmail: string;
   adminPassword: string;
   adminPhone?: string;
 }
 
+/** `null` clears a field; leaving it out keeps it. The web address (`slug`) cannot be changed. */
 export interface UpdateMosqueInput {
   name?: string;
-  slug?: string;
   code?: string;
-  email?: string;
-  phone?: string;
-  website?: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  postalCode?: string;
-  country?: string;
   timezone?: string;
-  capacity?: number;
+  domain?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  addressLine?: string | null;
+  city?: string | null;
+  district?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
 }
 
 export interface AddMosqueAdminInput {
@@ -200,7 +196,7 @@ export async function setAdminMosqueStatus(
 export async function addAdminMosqueStaff(
   id: string,
   input: AddMosqueAdminInput,
-): Promise<MosqueAdminUser> {
-  return apiPost<MosqueAdminUser>(`/admin/mosques/${id}/admins`, input);
+): Promise<AdminMosqueDetail> {
+  return apiPost<AdminMosqueDetail>(`/admin/mosques/${id}/admins`, input);
 }
 

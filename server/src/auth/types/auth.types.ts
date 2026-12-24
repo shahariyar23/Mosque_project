@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Role } from '@prisma/client';
 
 /**
  * The shapes the auth module shares between its strategy, service, controller and tests.
@@ -48,11 +48,27 @@ export const CREDENTIAL_SELECT = {
   id: true,
   mosqueId: true,
   email: true,
+  role: true,
   isActive: true,
   passwordHash: true,
+  mosque: { select: { status: true, isActive: true } },
 } satisfies Prisma.UserSelect;
 
 export type CredentialRow = Prisma.UserGetPayload<{ select: typeof CREDENTIAL_SELECT }>;
+
+/**
+ * Whether an account is shut out because its mosque is suspended or inactive.
+ *
+ * Super admins are exempt: theirs is a platform role, and locking them out with their home mosque could
+ * leave nobody able to reactivate it.
+ */
+export function isShutOutByMosque(account: {
+  role: Role;
+  mosque: { status: string; isActive: boolean };
+}): boolean {
+  if (account.role === 'super_admin') return false;
+  return account.mosque.status !== 'active' || !account.mosque.isActive;
+}
 
 /**
  * The columns a verified token turns into a request subject.
@@ -68,6 +84,7 @@ export const SUBJECT_SELECT = {
   permissions: true,
   deniedPermissions: true,
   isActive: true,
+  mosque: { select: { status: true, isActive: true } },
 } satisfies Prisma.UserSelect;
 
 /** Where a session was created from. Recorded for the session list, never used for a decision. */

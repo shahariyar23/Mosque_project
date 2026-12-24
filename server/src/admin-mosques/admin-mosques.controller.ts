@@ -18,6 +18,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AnyPermission, Permissions } from '../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -36,6 +37,7 @@ import { UpdateMosqueAdminDto } from './dto/update-mosque.dto';
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'Valid access token required.' })
 @ApiForbiddenResponse({ description: 'Requires platform.manage authority.' })
+@AllowWithoutMosque()
 @Controller('admin/mosques')
 export class AdminMosquesController {
   constructor(private readonly adminMosquesService: AdminMosquesService) {}

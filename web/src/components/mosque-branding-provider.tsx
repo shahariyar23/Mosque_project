@@ -15,6 +15,7 @@ import {
 } from "@/services/publicHomeService";
 import { fetchMosque } from "@/services/mosqueService";
 import { useAuth } from "@/components/auth-provider";
+import { getActiveMosqueId, useActiveMosqueId } from "@/services/tenantStore";
 
 export type MosqueBranding = {
   name: string;
@@ -117,6 +118,10 @@ export function MosqueBrandingProvider({ children }: { children: ReactNode }) {
       : resolvePublicMosqueSlug(window.location.hostname),
   );
   const { session } = useAuth();
+  const selectedMosqueId = useActiveMosqueId();
+  const homeMosqueId = session?.user?.mosqueId;
+  const isSuperAdmin = session?.user?.role === "super_admin";
+  const activeMosqueId = isSuperAdmin ? selectedMosqueId : null;
 
   // Hydrate stored branding and active slug from localStorage only after initial client mount
   useEffect(() => {
@@ -193,9 +198,25 @@ export function MosqueBrandingProvider({ children }: { children: ReactNode }) {
         hostname === PUBLIC_ROOT_DOMAIN || hostname.endsWith(`.${PUBLIC_ROOT_DOMAIN}`);
 
       // Public website branding always follows its hostname, even when a visitor is signed in.
-      if (!isPublicHostname && session?.user?.mosqueId) {
+      // A super admin outside any mosque has no mosque to read, and the API refuses to guess one.
+      if (!isPublicHostname && homeMosqueId && (!isSuperAdmin || activeMosqueId)) {
         try {
           const authMosque = await fetchMosque();
+          if (authMosque && isSuperAdmin) {
+            // Not saved or announced: storage is shared, and another tab may be inside another mosque.
+            if (getActiveMosqueId() !== activeMosqueId) return;
+            setBranding({
+              name: authMosque.name || siteConfig.name,
+              shortName: (authMosque.name ? authMosque.name.split(" ")[0] : siteConfig.name).toUpperCase(),
+              description: authMosque.description,
+              logoUrl: authMosque.logoUrl,
+              phone: authMosque.phone,
+              email: authMosque.email,
+              establishedYear: authMosque.establishedYear,
+              isLoading: false,
+            });
+            return;
+          }
           if (authMosque) {
             updateBranding({
               name: authMosque.name || siteConfig.name,
@@ -235,7 +256,7 @@ export function MosqueBrandingProvider({ children }: { children: ReactNode }) {
     } finally {
       setBranding((prev) => ({ ...prev, isLoading: false }));
     }
-  }, [activeSlug, session?.user?.mosqueId, updateBranding]);
+  }, [activeSlug, homeMosqueId, isSuperAdmin, activeMosqueId, updateBranding]);
 
   // Refresh branding when activeSlug or session changes
   useEffect(() => {
@@ -261,7 +282,7 @@ export function MosqueBrandingProvider({ children }: { children: ReactNode }) {
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY && e.newValue) {
+      if (e.key === STORAGE_KEY && e.newValue && !getActiveMosqueId()) {
         try {
           const parsed = JSON.parse(e.newValue);
           setBranding((prev) => ({

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionListEnvelopeDto } from '../permissions/dto/permission-response.dto';
 import { RoleEnvelopeDto, RoleListEnvelopeDto } from './dto/role-response.dto';
@@ -29,6 +30,7 @@ import { RolesService } from './roles.service';
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'No valid access token was sent.' })
 @ApiForbiddenResponse({ description: 'Authenticated, but without `user.view`.' })
+@AllowWithoutMosque()
 @Controller('roles')
 @Permissions('user.view')
 export class RolesController {

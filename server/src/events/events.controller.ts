@@ -17,6 +17,7 @@ import {
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { Public } from '../common/decorators/public.decorator';
@@ -73,6 +74,7 @@ export class EventsController {
       'Ownership and mosque tenancy are derived from the access token; no userId parameter is accepted.',
   })
   @ApiResponse({ status: 200, type: PaginatedMyRegistrationsDto })
+  @AllowWithoutMosque()
   findMyRegistrations(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: MyRegistrationsQueryDto,
@@ -88,6 +90,7 @@ export class EventsController {
   })
   @ApiResponse({ status: 200, type: MyEventRegistrationDto })
   @ApiResponse({ status: 404, description: 'Registration not found.' })
+  @AllowWithoutMosque()
   findMyRegistration(
     @CurrentUser() user: AuthenticatedUser,
     @Param('idOrEventId') idOrEventId: string,

@@ -27,6 +27,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { unauthenticated } from '../common/guards/authorization';
@@ -71,6 +72,7 @@ import type { SessionOrigin } from './types/auth.types';
  */
 @ApiTags('Auth')
 @ApiTooManyRequestsResponse({ description: 'Too many attempts. Wait and try again.' })
+@AllowWithoutMosque()
 @Controller('auth')
 export class AuthController {
   constructor(

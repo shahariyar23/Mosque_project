@@ -1,26 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/finance/ui/icon";
 import { useDashboardSession } from "@/components/dashboard/session-provider";
 import { fetchAdminMosques, type AdminMosqueSummary } from "@/services/adminMosqueService";
-import { getActiveMosqueId, setActiveMosqueId, subscribeTenantChange } from "@/services/tenantStore";
+import { setActiveMosqueId } from "@/services/tenantStore";
 
 export function SuperAdminMosqueSwitcher() {
-  const { user } = useDashboardSession();
+  const router = useRouter();
+  const { isSuperAdmin, activeMosqueId: activeId } = useDashboardSession();
   const [mosques, setMosques] = useState<AdminMosqueSummary[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
-  const isSuperAdmin =
-    user?.role === "super_admin" ||
-    (user?.permissions && user.permissions.includes("platform.manage"));
-
-  useEffect(() => {
-    setActiveId(getActiveMosqueId());
-    return subscribeTenantChange((id) => setActiveId(id));
-  }, []);
-
+  // Read again each time the list opens, so a mosque just registered or suspended is up to date.
   useEffect(() => {
     if (!isSuperAdmin) return;
     let mounted = true;
@@ -34,7 +27,7 @@ export function SuperAdminMosqueSwitcher() {
     return () => {
       mounted = false;
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, open]);
 
   if (!isSuperAdmin) {
     return null;
@@ -44,13 +37,8 @@ export function SuperAdminMosqueSwitcher() {
 
   const handleSelect = (id: string | null) => {
     setActiveMosqueId(id);
-    setActiveId(id);
     setOpen(false);
-    if (id) {
-      window.location.href = `/admin/mosques/${id}/dashboard`;
-    } else {
-      window.location.href = "/dashboard";
-    }
+    router.push(id ? `/admin/mosques/${id}/dashboard` : "/dashboard");
   };
 
   return (
@@ -59,11 +47,13 @@ export function SuperAdminMosqueSwitcher() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className="flex items-center gap-1.5 rounded-full border border-[#0d4d3b]/30 bg-[#0d4d3b]/10 px-3 py-1.5 text-[12px] font-semibold text-[#0d4d3b] transition hover:bg-[#0d4d3b]/15"
-        title="Super Admin Tenant Context Switcher"
+        aria-haspopup="true"
+        aria-expanded={open}
+        title="Switch mosque"
       >
         <Icon name="mosque" size={14} className="text-[#0d4d3b]" />
         <span className="max-w-[150px] truncate sm:max-w-[200px]">
-          {selectedMosque ? selectedMosque.name : "Platform Overview"}
+          {activeId ? (selectedMosque?.name ?? "Selected mosque") : "All mosques"}
         </span>
         {selectedMosque?.code && (
           <span className="rounded bg-[#0d4d3b] px-1 py-0.2 text-[10px] text-white">
@@ -78,7 +68,7 @@ export function SuperAdminMosqueSwitcher() {
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-[#deddd3] bg-white py-1 shadow-lg">
             <div className="border-b border-[#e7e6dc] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#69726d]">
-              Manage Tenant Context
+              Switch mosque
             </div>
             <button
               type="button"
@@ -91,7 +81,7 @@ export function SuperAdminMosqueSwitcher() {
             >
               <div className="flex items-center gap-2">
                 <Icon name="grid" size={14} />
-                <span>Platform Overview (All)</span>
+                <span>All mosques (platform)</span>
               </div>
               {activeId === null && <Icon name="check" size={13} />}
             </button>
@@ -99,7 +89,7 @@ export function SuperAdminMosqueSwitcher() {
             <div className="my-1 border-t border-[#e7e6dc]" />
 
             <div className="max-h-56 overflow-y-auto">
-              {mosques.map((m) => {
+              {mosques.filter((m) => m.status === "active").map((m) => {
                 const isSelected = activeId === m.id;
                 return (
                   <button
@@ -116,7 +106,7 @@ export function SuperAdminMosqueSwitcher() {
                       <p className="truncate font-medium">{m.name}</p>
                       <p className="text-[10px] text-[#8b938d]">
                         {m.code ? `${m.code} · ` : ""}
-                        {m.city || "Dhaka"}
+                        {m.city || `/${m.slug}`}
                       </p>
                     </div>
                     {isSelected && <Icon name="check" size={13} className="shrink-0 text-[#0d4d3b]" />}

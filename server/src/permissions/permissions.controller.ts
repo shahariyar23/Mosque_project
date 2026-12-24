@@ -10,6 +10,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionEnvelopeDto, PermissionListEnvelopeDto } from './dto/permission-response.dto';
 import { PermissionsService } from './permissions.service';
@@ -28,6 +29,7 @@ import { PermissionsService } from './permissions.service';
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'No valid access token was sent.' })
 @ApiForbiddenResponse({ description: 'Authenticated, but without `user.view`.' })
+@AllowWithoutMosque()
 @Controller('permissions')
 @Permissions('user.view')
 export class PermissionsController {

@@ -32,6 +32,7 @@ import { RoleBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useDebouncedValue } from "@/components/ui/use-debounced-value";
 import { useMutation, useResource } from "@/components/ui/use-resource";
+import { fetchAdminMosques } from "@/services/adminMosqueService";
 import { ServiceError } from "@/services/query";
 import type { UserStatus } from "@/services/enums";
 import { apiUpload } from "@/services/apiClient";
@@ -216,7 +217,7 @@ function EffectivePermissions({ user }: { user: AdminUser }) {
 
 export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean }) {
   const { notify } = useToast();
-  const { user: viewer, can } = useDashboardSession();
+  const { user: viewer, can, isPlatformView } = useDashboardSession();
 
   const canView = can("user.view");
   const canManage = can("user.manage");
@@ -234,7 +235,7 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
   const [page, setPage] = useState(1);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(openAddOnMount);
+  const [adding, setAdding] = useState(openAddOnMount && !isPlatformView);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<AdminUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
@@ -274,9 +275,21 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
   );
   const counts = useResource(loadCounts, { enabled: canView });
 
+  // At platform level the rows come from every mosque, so each one has to say which.
+  const loadMosques = useCallback(() => fetchAdminMosques(), []);
+  const mosques = useResource(loadMosques, { enabled: isPlatformView });
+  const mosqueNames = useMemo(
+    () => new Map((mosques.data ?? []).map((mosque) => [mosque.id, mosque.name])),
+    [mosques.data],
+  );
+  const mosqueNameOf = useCallback(
+    (row: User) => (isPlatformView ? (mosqueNames.get(row.mosqueId) ?? "") : (viewer?.mosqueName ?? "")),
+    [isPlatformView, mosqueNames, viewer],
+  );
+
   const rows = useMemo(
-    () => (data ? data.rows.map((row) => mapBackendUserToAdminUser(row, viewer?.mosqueName ?? "")) : []),
-    [data, viewer],
+    () => (data ? data.rows.map((row) => mapBackendUserToAdminUser(row, mosqueNameOf(row))) : []),
+    [data, mosqueNameOf],
   );
 
   const metrics: StatMetric[] = useMemo(() => {
@@ -435,7 +448,7 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
   const exportMutation = useMutation<void, { rows: AdminUser[]; total: number }>(async () => {
     const result = await fetchUsers({ ...criteria, page: 1, limit: EXPORT_LIMIT });
     return {
-      rows: result.rows.map((row) => mapBackendUserToAdminUser(row, viewer?.mosqueName ?? "")),
+      rows: result.rows.map((row) => mapBackendUserToAdminUser(row, mosqueNameOf(row))),
       total: result.meta.total,
     };
   });
@@ -533,6 +546,7 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
       downloadCsv("noor-mosque-users.csv", exportRows, [
         { header: "ID", value: (user) => user.id },
         { header: "Name", value: (user) => user.name },
+        ...(isPlatformView ? [{ header: "Mosque", value: (user: AdminUser) => user.mosqueName }] : []),
         { header: "Email", value: (user) => user.email },
         { header: "Phone", value: (user) => phoneValue(user) },
         { header: "Role", value: (user) => roleLabels[user.role] },
@@ -567,6 +581,15 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
       header: "User",
       cell: (user) => <PersonCell name={user.name} meta={user.email} avatarUrl={user.avatarUrl} />,
     },
+    ...(isPlatformView
+      ? [
+          {
+            key: "mosque",
+            header: "Mosque",
+            cell: (user: AdminUser) => <span className="text-[#3d453f]">{user.mosqueName || "—"}</span>,
+          },
+        ]
+      : []),
     {
       key: "role",
       header: "Role",
@@ -636,7 +659,11 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
       <Panel>
         <PanelHeader
           title="Users"
-          description="The accounts that can sign in to run the mosque — their role, their committee posts and whether they are active."
+          description={
+            isPlatformView
+              ? "Accounts at every mosque. To add someone, enter their mosque first."
+              : "The accounts that can sign in to run the mosque — their role, their committee posts and whether they are active."
+          }
           icon="users"
           actions={
             <>
@@ -649,11 +676,14 @@ export function UsersView({ openAddOnMount = false }: { openAddOnMount?: boolean
               >
                 {exportMutation.pending ? "Preparing…" : "Export"}
               </Button>
-              <Can permission="user.manage">
-                <Button size="sm" icon="user-plus" onClick={() => setAdding(true)}>
-                  Add User
-                </Button>
-              </Can>
+              {/* An account belongs to one mosque, so it is added from inside that mosque. */}
+              {isPlatformView ? null : (
+                <Can permission="user.manage">
+                  <Button size="sm" icon="user-plus" onClick={() => setAdding(true)}>
+                    Add User
+                  </Button>
+                </Can>
+              )}
             </>
           }
         />

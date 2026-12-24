@@ -17,6 +17,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
@@ -49,6 +50,7 @@ export class NotificationsController {
     description: 'Returns a paginated list of notifications for the authenticated user.',
   })
   @ApiResponse({ status: 200, type: NotificationListResponseDto })
+  @AllowWithoutMosque()
   async findMany(
     @CurrentUser() actor: AuthenticatedUser,
     @Query() query: NotificationQueryDto,
@@ -63,6 +65,7 @@ export class NotificationsController {
     description: 'Returns total count of unread notifications for the caller.',
   })
   @ApiResponse({ status: 200, type: UnreadCountResponseDto })
+  @AllowWithoutMosque()
   async getUnreadCount(
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<UnreadCountResponseDto> {
@@ -76,6 +79,7 @@ export class NotificationsController {
     description: 'Marks a specific notification belonging to the caller as read.',
   })
   @ApiResponse({ status: 200, type: NotificationResponseDto })
+  @AllowWithoutMosque()
   async markAsRead(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
@@ -91,6 +95,7 @@ export class NotificationsController {
     description: 'Marks all unread notifications for the caller as read.',
   })
   @ApiResponse({ status: 200, type: UnreadCountResponseDto })
+  @AllowWithoutMosque()
   async markAllAsRead(
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<UnreadCountResponseDto> {
@@ -104,6 +109,7 @@ export class NotificationsController {
     description: 'Removes a notification belonging to the caller.',
   })
   @ApiResponse({ status: 200 })
+  @AllowWithoutMosque()
   async delete(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,

@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { useDashboardSession } from "@/components/dashboard/session-provider";
 import { useLanguage } from "@/components/language-provider";
 import { Icon } from "@/components/finance/ui/icon";
 import { useDialogFocus } from "@/components/finance/ui/use-dialog-focus";
-import { filterNavigation } from "@/lib/navigation";
+import { filterNavigation, MOSQUE_NAVIGATION, NAVIGATION, PLATFORM_NAVIGATION } from "@/lib/navigation";
 import { useMosqueBranding } from "@/components/mosque-branding-provider";
-import { getActiveMosqueId, subscribeTenantChange } from "@/services/tenantStore";
 
 /**
  * The panel contents, shared by the desktop rail and the mobile drawer. `onNavigate` is only
@@ -21,27 +20,18 @@ import { getActiveMosqueId, subscribeTenantChange } from "@/services/tenantStore
  */
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { permissions, user } = useDashboardSession();
+  const { permissions, user, isSuperAdmin, isPlatformView } = useDashboardSession();
   const { language } = useLanguage();
   const { branding } = useMosqueBranding();
-  const [activeMosqueId, setActiveMosqueId] = useState<string | null>(null);
 
-  const isSuperAdmin =
-    user?.role === "super_admin" ||
-    (user?.permissions && user.permissions.includes("platform.manage"));
-
-  useEffect(() => {
-    setActiveMosqueId(getActiveMosqueId());
-    return subscribeTenantChange((id) => setActiveMosqueId(id));
-  }, []);
-
-  const groups = useMemo(() => filterNavigation(permissions), [permissions]);
+  const menu = isPlatformView ? PLATFORM_NAVIGATION : isSuperAdmin ? MOSQUE_NAVIGATION : NAVIGATION;
+  const groups = useMemo(() => filterNavigation(permissions, menu), [permissions, menu]);
 
   return (
     <>
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
         <Link href="/dashboard" className="flex min-w-0 items-center gap-3" onClick={onNavigate}>
-          {branding.logoUrl ? (
+          {branding.logoUrl && !isPlatformView ? (
             <img
               src={branding.logoUrl}
               alt={branding.name || "Mosque Logo"}
@@ -54,7 +44,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           )}
           <span className="min-w-0">
             <b className="block truncate text-[13px] tracking-[.16em]">
-              {isSuperAdmin && !activeMosqueId
+              {isPlatformView
                 ? "NOOR PLATFORM"
                 : branding.shortName || "NOOR"}
             </b>
@@ -64,9 +54,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
               }`}
             >
               {isSuperAdmin
-                ? activeMosqueId
-                  ? "SUPER ADMIN VIEW"
-                  : "SUPER ADMIN"
+                ? isPlatformView
+                  ? "SUPER ADMIN"
+                  : "SUPER ADMIN VIEW"
                 : "MOSQUE ADMIN"}
             </span>
           </span>

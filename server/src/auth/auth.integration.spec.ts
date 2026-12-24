@@ -116,6 +116,7 @@ type MosqueRow = {
   id: string;
   slug: string;
   name: string;
+  status: string;
   isActive: boolean;
 };
 
@@ -281,12 +282,20 @@ function matchesRow(
  * is over HTTP, and it does not name `passwordHash`; honouring the select here means the assertions
  * about what a response cannot contain are testing that decision rather than this file's own defaults.
  */
-function project(row: Row, select: unknown): Row {
+function project(
+  row: Row,
+  select: unknown,
+  relations: Record<string, (row: Row) => Row | undefined> = {},
+): Row {
   if (!isPlainObject(select)) return { ...row };
 
   const projected: Row = {};
   for (const [column, wanted] of Object.entries(select)) {
     if (wanted === true) projected[column] = row[column];
+    else if (isPlainObject(wanted) && relations[column]) {
+      const related = relations[column](row);
+      projected[column] = related === undefined ? null : project(related, wanted.select);
+    }
   }
 
   return projected;
@@ -333,14 +342,14 @@ class InMemoryDatabase {
   readonly user = {
     findFirst: (args: FindArgs): Promise<Row | null> => {
       const found = this.matchingUsers(args.where)[0];
-      return Promise.resolve(found === undefined ? null : project(found, args.select));
+      return Promise.resolve(found === undefined ? null : project(found, args.select, this.userRelations));
     },
 
     findMany: (args: FindArgs): Promise<Row[]> => {
       const matched = sortRows(this.matchingUsers(args.where), args.orderBy);
       const skipped = args.skip === undefined ? matched : matched.slice(args.skip);
       const limited = args.take === undefined ? skipped : skipped.slice(0, args.take);
-      return Promise.resolve(limited.map((row) => project(row, args.select)));
+      return Promise.resolve(limited.map((row) => project(row, args.select, this.userRelations)));
     },
 
     count: (args: FindArgs): Promise<number> =>
@@ -516,8 +525,8 @@ class InMemoryDatabase {
     this.userCreates.length = 0;
 
     this.mosques.push(
-      { id: randomUUID(), slug: MOSQUE_SLUG, name: 'Noor Jame Masjid', isActive: true },
-      { id: randomUUID(), slug: CLOSED_MOSQUE_SLUG, name: 'Closed Masjid', isActive: false },
+      { id: randomUUID(), slug: MOSQUE_SLUG, name: 'Noor Jame Masjid', status: 'active', isActive: true },
+      { id: randomUUID(), slug: CLOSED_MOSQUE_SLUG, name: 'Closed Masjid', status: 'inactive', isActive: false },
     );
   }
 
@@ -2099,6 +2108,97 @@ describe('Auth (integration)', () => {
         message: 'You do not have permission to do that.',
       });
       expect(member.role).toBe('member');
+    });
+  });
+
+  // =========================================================================
+  // MANY MOSQUES
+  // =========================================================================
+
+  describe('super admin across mosques', () => {
+    const closedMosqueId = (): string => database.mosques[1].id;
+
+    it('refuses staff of a closed mosque at sign-in, on refresh and on a live token', async () => {
+      seedMember({ role: 'mosque_admin' });
+      const { accessToken, refreshToken } = await signIn();
+      Object.assign(database.mosques[0], { status: 'suspended', isActive: false });
+
+      await request(server)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+      await request(server)
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', cookieHeader(refreshToken))
+        .expect(401);
+      const response = await request(server)
+        .post('/api/v1/auth/login')
+        .send({ email: 'karim@noor.example', password: PASSWORD })
+        .expect(401);
+      expect(response.body.code).toBe('INVALID_CREDENTIALS');
+    });
+
+    it('keeps a super admin signed in when their own mosque is suspended', async () => {
+      seedMember({ role: 'super_admin' });
+      Object.assign(database.mosques[0], { status: 'suspended', isActive: false });
+      const { accessToken } = await signIn();
+
+      await request(server)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+    });
+
+    it('refuses mosque records until a mosque is selected', async () => {
+      seedMember({ role: 'super_admin' });
+      const { accessToken } = await signIn();
+
+      for (const path of ['/api/v1/mosque', '/api/v1/services', '/api/v1/funds']) {
+        const response = await request(server)
+          .get(path)
+          .set('Authorization', `Bearer ${accessToken}`)
+          .expect(403);
+        expect(response.body.code).toBe('MOSQUE_NOT_SELECTED');
+      }
+    });
+
+    it('answers 403, not 401, when the selected mosque is closed', async () => {
+      seedMember({ role: 'super_admin' });
+      const { accessToken } = await signIn();
+
+      const response = await request(server)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .set('x-mosque-id', closedMosqueId())
+        .expect(403);
+      expect(response.body.code).toBe('MOSQUE_UNAVAILABLE');
+    });
+
+    it('scopes the directory to the selected mosque, and only for a super admin', async () => {
+      const other = randomUUID();
+      database.mosques.push({
+        id: other,
+        slug: 'other',
+        name: 'Other Masjid',
+        status: 'active',
+        isActive: true,
+      });
+      seedMember({ role: 'super_admin' });
+      seedMember({ role: 'mosque_admin', email: 'admin@noor.example', phone: null });
+      seedMember({ mosqueId: other, email: 'member@other.example', phone: null });
+
+      const totalFor = async (email: string): Promise<number> => {
+        const { accessToken } = await signIn({ email });
+        const response = await request(server)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .set('x-mosque-id', other)
+          .expect(200);
+        return response.body.meta.total as number;
+      };
+
+      expect(await totalFor('karim@noor.example')).toBe(1);
+      expect(await totalFor('admin@noor.example')).toBe(2);
     });
   });
 });

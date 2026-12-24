@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { fetchMe, logoutUser, refreshSession } from "@/services/authService";
+import { setActiveMosqueId } from "@/services/tenantStore";
 import { setAccessToken, setUnauthenticatedHandler } from "@/services/tokenStore";
 import type { Session } from "@/lib/session";
 
@@ -83,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnauthenticatedHandler(() => {
       signedIn.current = false;
       applyToken(null);
+      setActiveMosqueId(null);
       setSession(null);
       setLoading(false);
     });
@@ -148,6 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signedIn.current = false;
     const current = token;
     applyToken(null);
+    setActiveMosqueId(null);
     setSession(null);
     void logoutUser(current);
   };

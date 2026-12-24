@@ -12,11 +12,10 @@ export default function AdminMosquesPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Platform Administration"
-        subtitle="Manage multiple tenant mosques, administrator accounts, system domains, and tenant isolation policies."
+        title="All Mosques"
+        subtitle="Register a mosque, edit its details, add administrators, suspend it, or enter its dashboard."
         crumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Platform" },
+          { label: "Platform", href: "/dashboard" },
           { label: "All Mosques" },
         ]}
       />

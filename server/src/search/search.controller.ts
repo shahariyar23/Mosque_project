@@ -7,6 +7,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { AllowWithoutMosque } from '../common/decorators/allow-without-mosque.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
@@ -25,6 +26,7 @@ import { SearchService } from './search.service';
 @ApiBearerAuth('access-token')
 @ApiUnauthorizedResponse({ description: 'No valid access token was sent.' })
 @UseGuards(JwtAuthGuard, PermissionsGuard)
+@AllowWithoutMosque()
 @Controller('search')
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}

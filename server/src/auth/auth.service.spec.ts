@@ -102,8 +102,10 @@ function credentialRow(over: Partial<Record<string, unknown>> = {}): Record<stri
     id: USER_ID,
     mosqueId: MOSQUE_ID,
     email: 'karim@noor.example',
+    role: 'member',
     isActive: true,
     passwordHash: HASHED,
+    mosque: { status: 'active', isActive: true },
     ...over,
   };
 }
@@ -200,7 +202,12 @@ describe('AuthService', () => {
           {
             ...credentialRow(),
             fullName: 'Abdul Karim',
-            mosque: { name: 'Noor Community Mosque', email: 'salam@noormosque.org' },
+            mosque: {
+              name: 'Noor Community Mosque',
+              email: 'salam@noormosque.org',
+              status: 'active',
+              isActive: true,
+            },
           },
         ]),
         findFirst: jest.fn().mockResolvedValue({
@@ -509,6 +516,23 @@ describe('AuthService', () => {
 
       expect(verifyMock).not.toHaveBeenCalled();
       expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses staff of a suspended mosque with the same generic refusal', async () => {
+      const mosque = { status: 'suspended', isActive: false };
+      prisma.user.findMany.mockResolvedValue([credentialRow({ role: 'mosque_admin', mosque })]);
+
+      await expect(service.login(loginDto(), ORIGIN)).rejects.toMatchObject({
+        response: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials.' },
+      });
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+    });
+
+    it('still signs in a super admin whose home mosque is suspended', async () => {
+      const mosque = { status: 'suspended', isActive: false };
+      prisma.user.findMany.mockResolvedValue([credentialRow({ role: 'super_admin', mosque })]);
+
+      await expect(service.login(loginDto(), ORIGIN)).resolves.toBeDefined();
     });
 
     it('asks which mosque when one address exists at two of them', async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Button, IconButton } from "@/components/finance/ui/button";
 import { DataTable, type Column } from "@/components/finance/ui/data-table";
 import { FinanceFilters, type SelectFilter } from "@/components/finance/ui/filters";
@@ -19,6 +19,8 @@ import { formatCount, formatDayMonth, formatLongDate, formatRelativeTime } from 
 import type { StatMetric } from "@/lib/mosque/types";
 import { roleLabels } from "@/lib/permissions";
 import { useApiList } from "@/hooks/use-api";
+import { useResource } from "@/components/ui/use-resource";
+import { fetchAdminMosques } from "@/services/adminMosqueService";
 import {
   fetchAuditLogs,
   auditActionLabels,
@@ -43,8 +45,16 @@ function formatWhen(at: string): string {
 }
 
 export function AuditView() {
-  const { can } = useDashboardSession();
-  
+  const { can, isPlatformView } = useDashboardSession();
+
+  // At platform level the rows come from every mosque, so each one has to say which.
+  const loadMosques = useCallback(() => fetchAdminMosques(), []);
+  const mosques = useResource(loadMosques, { enabled: isPlatformView });
+  const mosqueNames = useMemo(
+    () => new Map((mosques.data ?? []).map((mosque) => [mosque.id, mosque.name])),
+    [mosques.data],
+  );
+
   const [page, setPage] = useState(1);
   const [area, setArea] = useState("all");
   const [action, setAction] = useState("all");
@@ -101,6 +111,9 @@ export function AuditView() {
     downloadCsv("noor-mosque-audit-log.csv", rows, [
       { header: "Timestamp", value: (entry) => formatWhen(entry.createdAt) },
       { header: "Actor", value: (entry) => entry.actorName },
+      ...(isPlatformView
+        ? [{ header: "Mosque", value: (entry: AuditLog) => mosqueNames.get(entry.mosqueId) ?? "" }]
+        : []),
       { header: "Role", value: (entry) => entry.actorRole ? roleLabels[entry.actorRole as keyof typeof roleLabels] || entry.actorRole : "—" },
       { header: "Action", value: (entry) => auditActionLabels[entry.action] },
       { header: "Area", value: (entry) => entry.resource },
@@ -139,6 +152,17 @@ export function AuditView() {
         </span>
       ),
     },
+    ...(isPlatformView
+      ? [
+          {
+            key: "mosque",
+            header: "Mosque",
+            cell: (entry: AuditLog) => (
+              <span className="text-[13px] text-[#3d453f]">{mosqueNames.get(entry.mosqueId) ?? "—"}</span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "activity",
       header: "Activity",

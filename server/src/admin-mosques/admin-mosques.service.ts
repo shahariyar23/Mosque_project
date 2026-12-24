@@ -81,7 +81,7 @@ export class AdminMosquesService {
         include: {
           _count: {
             select: {
-              users: true,
+              users: { where: { deletedAt: null } },
               events: true,
               bookings: true,
               announcements: true,
@@ -191,7 +191,7 @@ export class AdminMosquesService {
       include: {
         _count: {
           select: {
-            users: true,
+            users: { where: { deletedAt: null } },
             events: true,
             bookings: true,
             announcements: true,
@@ -243,9 +243,10 @@ export class AdminMosquesService {
       include: {
         _count: {
           select: {
-            users: true,
+            users: { where: { deletedAt: null } },
             events: true,
             announcements: true,
+            bookings: true,
           },
         },
         users: {
@@ -299,7 +300,7 @@ export class AdminMosquesService {
         adminsCount: mosque.users.length,
         eventsCount: mosque._count.events,
         announcementsCount: mosque._count.announcements,
-        bookingsCount: 0,
+        bookingsCount: mosque._count.bookings,
         totalRevenue: 0,
       },
       administrators: mosque.users,
@@ -449,7 +450,7 @@ export class AdminMosquesService {
     }
 
     if (dto.domain !== undefined) {
-      const domain = dto.domain.trim().toLowerCase() || null;
+      const domain = dto.domain?.trim().toLowerCase() || null;
       if (domain) {
         const domainCheck = await this.prisma.mosque.findUnique({ where: { domain } });
         if (domainCheck && domainCheck.id !== id) {
@@ -463,7 +464,7 @@ export class AdminMosquesService {
       data: {
         name: dto.name !== undefined ? dto.name.trim() : undefined,
         code: dto.code !== undefined ? dto.code.trim().toUpperCase() : undefined,
-        domain: dto.domain !== undefined ? dto.domain.trim().toLowerCase() || null : undefined,
+        domain: dto.domain !== undefined ? dto.domain?.trim().toLowerCase() || null : undefined,
         email: dto.email !== undefined ? dto.email?.trim() || null : undefined,
         phone: dto.phone !== undefined ? dto.phone?.trim() || null : undefined,
         website: dto.website !== undefined ? dto.website?.trim() || null : undefined,
