@@ -227,6 +227,10 @@ export function validateEnvironment(raw: Record<string, unknown>): EnvironmentVa
     {
       ...raw,
       PORT: toInt(raw.PORT, defaults.PORT),
+      DATABASE_POOL_TIMEOUT_SECONDS: toInt(
+        raw.DATABASE_POOL_TIMEOUT_SECONDS,
+        defaults.DATABASE_POOL_TIMEOUT_SECONDS,
+      ),
       THROTTLE_TTL: toInt(raw.THROTTLE_TTL, defaults.THROTTLE_TTL),
       THROTTLE_LIMIT: toInt(raw.THROTTLE_LIMIT, defaults.THROTTLE_LIMIT),
       SWAGGER_ENABLED: toBoolean(raw.SWAGGER_ENABLED, defaults.SWAGGER_ENABLED),
