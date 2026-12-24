@@ -1,13 +1,43 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import gsap from "gsap";
 import { NoorLoaderScene } from "./NoorLoaderScene";
 import { siteConfig } from "@/config/site";
 import { useAuth } from "@/components/auth-provider";
 import "./NoorLoader.css";
 
+const SEEN_KEY = "noor_loader_seen";
+
+/** Read once, as the page loads: finishing the animation must not cut its own exit short. */
+const seenEarlier = (() => {
+  if (typeof window === "undefined") return false;
+  try {
+    return sessionStorage.getItem(SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+})();
+
+const neverChanges = () => () => {};
+
+/**
+ * The welcome screen, shown once per browser tab on the public site.
+ *
+ * It holds the page back for its animation, so it is kept out of the dashboard, which has its own
+ * loading states and is opened many times a day.
+ */
 export function NoorLoader() {
+  const pathname = usePathname();
+  // Decided by the page first opened: moving from the dashboard to the site is not an arrival.
+  const [wanted] = useState(() => !/^\/(dashboard|admin)(\/|$)/.test(pathname));
+  const seen = useSyncExternalStore(neverChanges, () => seenEarlier, () => false);
+
+  return wanted && !seen ? <WelcomeScreen /> : null;
+}
+
+function WelcomeScreen() {
   const { loading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -44,12 +74,7 @@ export function NoorLoader() {
     // Context for cleanup
     const ctx = gsap.context(() => {
       // 1. Entrance Sequence
-      tlRef.current = gsap.timeline({
-        onComplete: () => {
-          // Check if document is ready after animation
-          checkReadyStatus();
-        },
-      });
+      tlRef.current = gsap.timeline();
 
       // Simple fade if reduced motion
       if (reducedMotion) {
@@ -127,6 +152,11 @@ export function NoorLoader() {
         duration: 0.6,
         ease: "power2.inOut",
         onComplete: () => {
+          try {
+            sessionStorage.setItem(SEEN_KEY, "1");
+          } catch {
+            // Storage can be blocked; the screen is then shown again next time.
+          }
           setIsLoading(false);
         },
       });
@@ -142,9 +172,12 @@ export function NoorLoader() {
         exitLoader();
       } else {
         // Keep checking every 60ms until document is complete, auth has settled, and minimum display time elapsed
-        setTimeout(checkReadyStatus, 60);
+        readyTimer = setTimeout(checkReadyStatus, 60);
       }
     };
+
+    // Not held until the entrance animation ends: a page that is ready is shown.
+    let readyTimer = setTimeout(checkReadyStatus, MIN_LOAD_TIME);
 
     // Failsafe: if something goes wrong, force exit after 6 seconds
     const failsafe = setTimeout(() => {
@@ -154,6 +187,7 @@ export function NoorLoader() {
     return () => {
       ctx.revert();
       clearInterval(progressInterval);
+      clearTimeout(readyTimer);
       clearTimeout(failsafe);
     };
   }, [reducedMotion]);
@@ -180,7 +214,7 @@ export function NoorLoader() {
 
         {/* 3D Scene Layer */}
         <div className="noor-loader-3d-wrapper">
-          <NoorLoaderScene reducedMotion={reducedMotion} />
+          <NoorLoaderScene />
         </div>
 
         {/* Branding Layer */}

@@ -56,6 +56,28 @@
   pointer-events: none; /* Let clicks pass through */
 }
 
+.noor-loader-dust {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 6px var(--gold);
+  opacity: 0.15;
+  animation: noor-loader-drift 8s ease-in-out infinite alternate;
+}
+
+@keyframes noor-loader-drift {
+  to {
+    opacity: 0.45;
+    transform: translate(12px, -28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noor-loader-dust {
+    display: none;
+  }
+}
+
 .noor-loader-brand {
   position: absolute;
   bottom: 25%;

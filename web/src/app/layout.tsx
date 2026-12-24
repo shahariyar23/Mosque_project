@@ -5,6 +5,7 @@ import { hindSiliguri, inter, montserrat, playfair, notoSerifBengali } from "./f
 import { AuthProvider } from "@/components/auth-provider";
 import { MosqueBrandingProvider } from "@/components/mosque-branding-provider";
 import { NoorLoader } from "@/components/loading/NoorLoader";
+import { getApiBaseUrl } from "@/config/api";
 import { ToastProvider } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
@@ -23,12 +24,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap"
-          rel="stylesheet"
-        />
+        {/* Opens the connection while the page is still loading, so the first API call need not wait for it. */}
+        <link rel="preconnect" href={getApiBaseUrl()} crossOrigin="use-credentials" />
       </head>
       <body className={fontVariables}>
         {/*

@@ -180,7 +180,7 @@ type RequestInput = {
  */
 function mosqueFor(path: string): string | null {
   const pathname = path.split("?")[0];
-  if (pathname.startsWith("/admin/mosques") || pathname.startsWith("/auth/")) return null;
+  if (/^\/(admin\/mosques|auth\/|public\/)/.test(pathname)) return null;
   return getActiveMosqueId();
 }
 
@@ -197,7 +197,9 @@ function isAuthPath(path: string): boolean {
  * helpers above decide whether that is acceptable for their call.
  */
 async function send(input: RequestInput, mosqueId: string | null): Promise<unknown> {
-  const token = getAccessToken();
+  // Public routes never look at who is asking. Leaving the token off spares the browser a separate
+  // permission request (CORS preflight), which costs as long as the read itself.
+  const token = input.path.startsWith("/public/") ? null : getAccessToken();
   const headers: Record<string, string> = {};
 
   const isFormData = typeof FormData !== "undefined" && input.body instanceof FormData;
