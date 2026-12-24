@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clearApiCache } from "@/services/apiCache";
 import { ServiceError } from "@/services/query";
 import { useTenantRevision } from "@/services/tenantStore";
 
@@ -50,7 +51,10 @@ export function useApiResource<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, enabled, tenantRevision, ...deps]);
 
-  const refetch = useCallback(() => setNonce((current) => current + 1), []);
+  const refetch = useCallback(() => {
+    clearApiCache();
+    setNonce((current) => current + 1);
+  }, []);
 
   return { data: dataRevision === tenantRevision ? data : undefined, error, loading, refetch };
 }
@@ -107,7 +111,10 @@ export function useApiList<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, enabled, tenantRevision, fetcher, serializedQuery]);
 
-  const refetch = useCallback(() => setNonce((current) => current + 1), []);
+  const refetch = useCallback(() => {
+    clearApiCache();
+    setNonce((current) => current + 1);
+  }, []);
 
   return {
     rows: rowsRevision === tenantRevision ? rows : [],

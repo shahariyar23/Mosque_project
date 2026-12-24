@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clearApiCache } from "@/services/apiCache";
 import { ServiceError, type FieldErrors } from "@/services/query";
 import { useTenantRevision } from "@/services/tenantStore";
 
@@ -108,7 +109,10 @@ export function useResource<T>(load: () => Promise<T>, options?: ResourceOptions
       });
   }, [load, nonce, enabled, tenantRevision]);
 
-  const reload = useCallback(() => setNonce((current) => current + 1), []);
+  const reload = useCallback(() => {
+    clearApiCache();
+    setNonce((current) => current + 1);
+  }, []);
 
   return {
     data: settled?.tenantRevision === tenantRevision ? data : undefined,

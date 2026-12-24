@@ -1,3 +1,5 @@
+import { clearApiCache } from "@/services/apiCache";
+
 /**
  * Where the access token lives between a sign-in and the next request.
  *
@@ -19,6 +21,8 @@ let accessToken: string | null = null;
 
 /** Called by `AuthProvider` wherever it sets its own token state, including clearing it on sign-out. */
 export function setAccessToken(token: string | null): void {
+  // Someone signed in or out. A renewed token is the same person, so what they have loaded is kept.
+  if (!token || !accessToken) clearApiCache();
   accessToken = token;
 }
 

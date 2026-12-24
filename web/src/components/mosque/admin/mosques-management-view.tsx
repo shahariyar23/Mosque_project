@@ -25,6 +25,7 @@ import {
   type AdminMosqueDetail,
   type MosqueStatus,
 } from "@/services/adminMosqueService";
+import { clearApiCache } from "@/services/apiCache";
 import { setActiveMosqueId } from "@/services/tenantStore";
 import type { StatMetric } from "@/lib/mosque/types";
 import { roleLabels } from "@/lib/permissions";
@@ -201,7 +202,10 @@ export function MosquesManagementView() {
         <div className="flex items-center gap-2.5">
           <Button
             variant="secondary"
-            onClick={loadMosques}
+            onClick={() => {
+              clearApiCache();
+              void loadMosques();
+            }}
             disabled={loading}
             className="flex items-center gap-1.5"
           >

@@ -59,28 +59,26 @@ export class DashboardService {
   /**
    * One mosque, right now.
    *
-   * Sequential rather than a `Promise.all`. How many blocks there are depends on the caller, and the database work
-   * is a handful of indexed counts against one connection pool; firing every block at once would trade a few
-   * milliseconds for pool contention under load, on a route a whole organisation loads at nine in the morning.
+   * The blocks run together, because each one waits on the network rather than on the database: run in turn, a
+   * distant database makes this page wait for every block's round trips one after another. It is at most five
+   * connections, and a short pool queues them (`pool_timeout`) instead of failing.
    */
   async overview(actor: AuthenticatedUser): Promise<DashboardOverviewDto> {
     const granted = effectivePermissions(actor);
-
-    const users = this.may(granted, 'user.view') ? await this.reports.headcount(actor) : null;
-
-    const finance = this.may(granted, 'finance.view') ? await this.finance(actor) : null;
 
     // `prayer.view` sits in the `base` group, so in practice everyone signed in holds it. The check is still made:
     // it is what makes the gate correct if the grant is ever moved out of `base`, and it is what makes a per-user
     // entry in `deniedPermissions` actually deny.
     const readsPrayer = this.may(granted, 'prayer.view');
 
-    const prayer = readsPrayer ? await this.prayer(actor.mosqueId) : null;
-    const jumuah = readsPrayer ? await this.nextJumuah(actor.mosqueId) : null;
-
-    const approvals = this.may(granted, 'workflow.review')
-      ? { pending: await this.pendingApprovals(actor.mosqueId) }
-      : null;
+    const [users, finance, prayer, jumuah, pending] = await Promise.all([
+      this.may(granted, 'user.view') ? this.reports.headcount(actor) : null,
+      this.may(granted, 'finance.view') ? this.finance(actor) : null,
+      readsPrayer ? this.prayer(actor.mosqueId) : null,
+      readsPrayer ? this.nextJumuah(actor.mosqueId) : null,
+      this.may(granted, 'workflow.review') ? this.pendingApprovals(actor.mosqueId) : null,
+    ]);
+    const approvals = pending === null ? null : { pending };
 
     return {
       generatedAt: new Date().toISOString(),

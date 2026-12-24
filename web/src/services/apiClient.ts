@@ -1,5 +1,6 @@
 "use client";
 
+import { cachedRead, clearApiCache } from "@/services/apiCache";
 import { refreshSession } from "@/services/authService";
 import { ServiceError, type FieldErrors } from "@/services/query";
 import { getActiveMosqueId, setActiveMosqueId } from "@/services/tenantStore";
@@ -269,9 +270,7 @@ async function send(input: RequestInput, mosqueId: string | null): Promise<unkno
  * registered handler clears it and sends the visitor to sign in. Auth routes are never retried this way:
  * `/auth/refresh` answering 401 *is* the failure, and looping it would recurse.
  */
-async function sendWithRecovery(input: RequestInput): Promise<unknown> {
-  // Read once, so a retry cannot land in a mosque selected while the session was being refreshed.
-  const mosqueId = mosqueFor(input.path);
+async function sendWithRecovery(input: RequestInput, mosqueId: string | null): Promise<unknown> {
   try {
     return await send(input, mosqueId);
   } catch (cause) {
@@ -302,6 +301,27 @@ async function sendWithRecovery(input: RequestInput): Promise<unknown> {
 }
 
 /**
+ * What every helper below goes through: reads may be answered from memory, writes empty that memory.
+ *
+ * The mosque is read once here, so neither a retry nor a cached answer can belong to one selected later.
+ */
+async function request(input: RequestInput): Promise<unknown> {
+  const mosqueId = mosqueFor(input.path);
+
+  if (input.method === "GET") {
+    const key = `${mosqueId ?? ""} ${buildUrl(input.path, input.query)}`;
+    return cachedRead(input.path, key, () => sendWithRecovery(input, mosqueId));
+  }
+
+  try {
+    return await sendWithRecovery(input, mosqueId);
+  } finally {
+    // Failed writes too: one that timed out may still have been saved.
+    clearApiCache();
+  }
+}
+
+/**
  * Reads the payload out of an envelope.
  * Handles standard `{ success: true, data: T }` envelopes, as well as direct JSON payloads.
  */
@@ -322,19 +342,19 @@ function unwrap<T>(body: unknown): T {
  * ------------------------------------------------------------------ */
 
 export async function apiGet<T>(path: string, query?: QueryParams): Promise<T> {
-  return unwrap<T>(await sendWithRecovery({ method: "GET", path, query }));
+  return unwrap<T>(await request({ method: "GET", path, query }));
 }
 
 export async function apiPost<T>(path: string, body?: unknown, query?: QueryParams): Promise<T> {
-  return unwrap<T>(await sendWithRecovery({ method: "POST", path, body, query }));
+  return unwrap<T>(await request({ method: "POST", path, body, query }));
 }
 
 export async function apiUpload<T>(path: string, formData: FormData, query?: QueryParams): Promise<T> {
-  return unwrap<T>(await sendWithRecovery({ method: "POST", path, body: formData, query }));
+  return unwrap<T>(await request({ method: "POST", path, body: formData, query }));
 }
 
 export async function apiPatch<T>(path: string, body?: unknown, query?: QueryParams): Promise<T> {
-  return unwrap<T>(await sendWithRecovery({ method: "PATCH", path, body, query }));
+  return unwrap<T>(await request({ method: "PATCH", path, body, query }));
 }
 
 /**
@@ -345,7 +365,7 @@ export async function apiPatch<T>(path: string, body?: unknown, query?: QueryPar
  * succeeded.
  */
 export async function apiDelete(path: string, query?: QueryParams): Promise<void> {
-  await sendWithRecovery({ method: "DELETE", path, query });
+  await request({ method: "DELETE", path, query });
 }
 
 /**
@@ -363,7 +383,7 @@ type EnvelopeBody<Row> = {
 };
 
 export async function apiList<Row>(path: string, query?: QueryParams): Promise<ListResult<Row>> {
-  const body = (await sendWithRecovery({ method: "GET", path, query })) as EnvelopeBody<Row> | undefined;
+  const body = (await request({ method: "GET", path, query })) as EnvelopeBody<Row> | undefined;
   const rows: Row[] = Array.isArray(body?.data)
     ? (body.data as Row[])
     : Array.isArray(body?.data?.rows)
@@ -400,21 +420,21 @@ export async function apiList<Row>(path: string, query?: QueryParams): Promise<L
 
 /** A raw GET. `T` is the DTO itself. */
 export async function apiGetRaw<T>(path: string, query?: QueryParams): Promise<T> {
-  return (await sendWithRecovery({ method: "GET", path, query })) as T;
+  return (await request({ method: "GET", path, query })) as T;
 }
 
 export async function apiPostRaw<T>(path: string, body?: unknown): Promise<T> {
-  return (await sendWithRecovery({ method: "POST", path, body })) as T;
+  return (await request({ method: "POST", path, body })) as T;
 }
 
 export async function apiUploadRaw<T>(path: string, formData: FormData): Promise<T> {
-  return (await sendWithRecovery({ method: "POST", path, body: formData })) as T;
+  return (await request({ method: "POST", path, body: formData })) as T;
 }
 
 export async function apiPatchRaw<T>(path: string, body?: unknown): Promise<T> {
-  return (await sendWithRecovery({ method: "PATCH", path, body })) as T;
+  return (await request({ method: "PATCH", path, body })) as T;
 }
 
 export async function apiDeleteRaw<T = void>(path: string): Promise<T> {
-  return (await sendWithRecovery({ method: "DELETE", path })) as T;
+  return (await request({ method: "DELETE", path })) as T;
 }

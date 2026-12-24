@@ -18,6 +18,7 @@ import {
   type PlatformOverviewData,
 } from "@/services/adminMosqueService";
 import { MosqueStatusBadge } from "@/components/mosque/admin/mosque-forms";
+import { clearApiCache } from "@/services/apiCache";
 import { setActiveMosqueId } from "@/services/tenantStore";
 
 export function PlatformDashboardView() {
@@ -38,6 +39,11 @@ export function PlatformDashboardView() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const refresh = () => {
+    clearApiCache();
+    void loadData();
   };
 
   useEffect(() => {
@@ -157,7 +163,7 @@ export function PlatformDashboardView() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={loadData} disabled={loading} className="flex items-center gap-1.5">
+            <Button variant="secondary" onClick={refresh} disabled={loading} className="flex items-center gap-1.5">
               <Icon name="refresh" size={14} />
               <span>Refresh</span>
             </Button>
